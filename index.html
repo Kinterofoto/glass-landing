@@ -145,7 +145,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const BG = 0xe7e6e1;
 const canvas = document.getElementById('scene');
@@ -161,9 +161,36 @@ scene.background = new THREE.Color(BG);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
 camera.position.set(0, 0, 14);
 
-// environment gives the glass its highlights and body
+// custom studio environment: colored light panels are what paint the
+// orange/cyan/magenta streaks onto the glass (a grey room gives grey glass)
+function makeStudioEnv() {
+  const env = new THREE.Scene();
+  env.background = new THREE.Color(0x5a5a58);
+  const panel = (color, intensity, w, h, pos, lookAt = [0, 0, 0]) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity) })
+    );
+    m.position.set(...pos);
+    m.lookAt(...lookAt);
+    env.add(m);
+  };
+  // big soft white key above — the bright face
+  panel(0xffffff, 14, 14, 5, [0, 9, 2]);
+  // warm amber wash from the right
+  panel(0xff9a3c, 10, 5, 14, [8, 1, 4]);
+  // cyan kick from the left
+  panel(0x38d0ff, 9, 4, 14, [-8, -1, 4]);
+  // magenta rim from behind/below
+  panel(0xff4fd8, 8, 12, 3, [0, -7, -4]);
+  // narrow hot strip for a sharp specular line
+  panel(0xffffff, 22, 0.6, 12, [4, 5, 8]);
+  // deep blue floor bounce
+  panel(0x2440ff, 4, 12, 6, [0, -9, 2]);
+  return env;
+}
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = pmrem.fromScene(makeStudioEnv(), 0.06).texture;
 
 // ---- the word, drawn into the scene so the cube truly refracts it ----
 function makeTextTexture(text) {
@@ -198,20 +225,23 @@ scene.add(textPlane);
 // ---- the dispersive glass slab ----
 const glassMat = new THREE.MeshPhysicalMaterial({
   transmission: 1,
-  thickness: 1.9,
-  roughness: 0.03,
-  ior: 1.5,
+  thickness: 2.4,
+  roughness: 0.09,          // slight blur melts the RGB samples into smooth spectra
+  ior: 1.52,
   dispersion: 9,            // chromatic splitting — the redshift look
-  iridescence: 0.45,        // oil-film rainbow on the surface
-  iridescenceIOR: 1.35,
-  iridescenceThicknessRange: [120, 620],
-  clearcoat: 0.5,
-  clearcoatRoughness: 0.05,
+  iridescence: 0.85,        // oil-film rainbow washing across the faces
+  iridescenceIOR: 1.44,
+  iridescenceThicknessRange: [140, 1400],
+  attenuationColor: new THREE.Color(0xfff2df), // warm body tint, real glass is never pure
+  attenuationDistance: 5,
+  clearcoat: 1,             // polished outer skin over the blurred interior
+  clearcoatRoughness: 0.03,
   metalness: 0,
-  envMapIntensity: 0.5,
-  specularIntensity: 0.8,
+  envMapIntensity: 1,
+  specularIntensity: 1,
 });
-const slab = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.9, 1.9), glassMat);
+// bevels are where real glass catches light — a sharp box reads as plastic
+const slab = new THREE.Mesh(new RoundedBoxGeometry(5.4, 1.9, 1.9, 4, 0.13), glassMat);
 slab.position.z = 2;
 const restRot = new THREE.Euler(0.42, -0.35, -0.34); // diagonal pose from the reference
 slab.rotation.copy(restRot);
@@ -276,10 +306,10 @@ function animate() {
   hover += (hoverTarget - hover) * 0.06;
 
   // liquid-glass response: refraction deepens and splits under the cursor
-  glassMat.dispersion = 9 + hover * 9 + Math.sin(scrollT * Math.PI) * 5;
-  glassMat.ior = 1.5 + hover * 0.3;
-  glassMat.thickness = 1.9 + hover * 1.1;
-  glassMat.iridescence = 0.45 + hover * 0.35;
+  glassMat.dispersion = 9 + hover * 7 + Math.sin(scrollT * Math.PI) * 4;
+  glassMat.ior = 1.52 + hover * 0.28;
+  glassMat.thickness = 2.4 + hover * 1.2;
+  glassMat.iridescence = 0.85 + hover * 0.15;
 
   // pose: rest + gentle float + pointer tilt + scroll revolution
   const float = Math.sin(t * 0.7) * 0.03;
