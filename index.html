@@ -222,6 +222,54 @@ const textPlane = new THREE.Mesh(
 textPlane.position.z = 0;
 scene.add(textPlane);
 
+// ---- organic surface: a smooth-noise normal map so refraction wobbles ----
+// flat faces bend light uniformly (reads as CGI); real glass has gentle
+// thickness variations that stretch and swirl whatever passes through it
+function makeWobbleNormalMap() {
+  const S = 512;
+  const h = document.createElement('canvas');
+  h.width = h.height = S;
+  const hg = h.getContext('2d');
+  hg.fillStyle = '#808080';
+  hg.fillRect(0, 0, S, S);
+  // layered soft blobs = a smooth random height field (tileable via 3x3 wrap draw)
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * S, y = Math.random() * S;
+    const r = 40 + Math.random() * 150;
+    const lum = Math.random() > 0.5 ? 255 : 0;
+    const a = 0.1 + Math.random() * 0.14;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const grad = hg.createRadialGradient(x + dx * S, y + dy * S, 0, x + dx * S, y + dy * S, r);
+      grad.addColorStop(0, `rgba(${lum},${lum},${lum},${a})`);
+      grad.addColorStop(1, `rgba(${lum},${lum},${lum},0)`);
+      hg.fillStyle = grad;
+      hg.fillRect(0, 0, S, S);
+    }
+  }
+  const height = hg.getImageData(0, 0, S, S).data;
+  const n = document.createElement('canvas');
+  n.width = n.height = S;
+  const ng = n.getContext('2d');
+  const out = ng.createImageData(S, S);
+  const px = (x, y) => height[(((y + S) % S) * S + ((x + S) % S)) * 4];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    // wide sampling stride reads the broad waves, not pixel noise
+    const dx = (px(x + 6, y) - px(x - 6, y)) / 255;
+    const dy = (px(x, y + 6) - px(x, y - 6)) / 255;
+    const i = (y * S + x) * 4;
+    out.data[i] = 128 + dx * 127;
+    out.data[i + 1] = 128 - dy * 127;
+    out.data[i + 2] = 255;
+    out.data[i + 3] = 255;
+  }
+  ng.putImageData(out, 0, 0);
+  const tex = new THREE.CanvasTexture(n);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.2, 1.2);
+  return tex;
+}
+const wobbleMap = makeWobbleNormalMap();
+
 // ---- the dispersive glass slab ----
 const glassMat = new THREE.MeshPhysicalMaterial({
   transmission: 1,
@@ -234,7 +282,9 @@ const glassMat = new THREE.MeshPhysicalMaterial({
   iridescenceThicknessRange: [140, 1400],
   attenuationColor: new THREE.Color(0xfff2df), // warm body tint, real glass is never pure
   attenuationDistance: 5,
-  clearcoat: 1,             // polished outer skin over the blurred interior
+  normalMap: wobbleMap,     // the organic warp lives here, not in the geometry
+  normalScale: new THREE.Vector2(1.1, 1.1),
+  clearcoat: 1,             // polished outer skin over the wobbly interior
   clearcoatRoughness: 0.03,
   metalness: 0,
   envMapIntensity: 1,
@@ -310,6 +360,12 @@ function animate() {
   glassMat.ior = 1.52 + hover * 0.28;
   glassMat.thickness = 2.4 + hover * 1.2;
   glassMat.iridescence = 0.85 + hover * 0.15;
+  // the surface flows: slow drift at rest, liquid churn under the cursor
+  const flow = 0.008 + hover * 0.03;
+  wobbleMap.offset.x += flow * 0.016;
+  wobbleMap.offset.y += flow * 0.011;
+  const ns = 1.1 + hover * 0.7 + Math.sin(scrollT * Math.PI) * 0.4;
+  glassMat.normalScale.set(ns, ns);
 
   // pose: rest + gentle float + pointer tilt + scroll revolution
   const float = Math.sin(t * 0.7) * 0.03;
