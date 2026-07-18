@@ -301,14 +301,7 @@ function makeGelBox(w, h, d, seg = 72, p = 24) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) / (w / 2), y = pos.getY(i) / (h / 2), z = pos.getZ(i) / (d / 2);
     const r = (Math.abs(x) ** p + Math.abs(y) ** p + Math.abs(z) ** p) ** (1 / p);
-    let X = x / r * (w / 2), Y = y / r * (h / 2), Z = z / r * (d / 2);
-    // broad molten waves: low-frequency undulation makes refraction sweep in
-    // flowing light/dark bands instead of reading flat and predictable
-    const wave = 1
-      + 0.022 * Math.sin(X * 1.7 + Y * 2.9)
-      + 0.018 * Math.sin(Y * 2.3 + Z * 3.1 + 1.7)
-      + 0.015 * Math.sin(Z * 2.6 + X * 1.2 + 4.1);
-    pos.setXYZ(i, X * wave, Y * wave, Z * wave);
+    pos.setXYZ(i, x / r * (w / 2), y / r * (h / 2), z / r * (d / 2));
   }
   geo.computeVertexNormals();
   return geo;
