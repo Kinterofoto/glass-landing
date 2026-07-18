@@ -238,8 +238,6 @@ export default function GlassScene() {
     function readScroll() {
       const max = document.documentElement.scrollHeight - window.innerHeight
       scrollT = max > 0 ? window.scrollY / max : 0
-      const caption = document.getElementById('caption')
-      if (caption) caption.classList.toggle('on', scrollT > 0.25)
     }
     window.addEventListener('scroll', readScroll, { passive: true })
     readScroll()
