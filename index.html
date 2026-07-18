@@ -13,7 +13,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
-    background: var(--bg);
+    background: radial-gradient(circle at 37% 29%, #f2f1ec 0%, #e7e6e1 55%, #d3d2cb 100%) fixed;
     color: var(--ink);
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -93,7 +93,7 @@
   .panel span.on { opacity: 1; }
   footer {
     position: relative; z-index: 1;
-    background: var(--bg);
+    background: transparent;
     display: flex; justify-content: space-between;
     padding: 2.2rem 2.6rem 2.6rem;
     font-size: 0.72rem; color: var(--mut);
@@ -156,7 +156,22 @@ renderer.toneMappingExposure = 1.15;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(BG);
+// a subtle studio gradient instead of a flat color: refraction is invisible
+// against uniform backgrounds — the glass needs something to stretch and compress
+{
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(190, 150, 60, 256, 256, 520);
+  grad.addColorStop(0, '#f2f1ec');
+  grad.addColorStop(0.55, '#e7e6e1');
+  grad.addColorStop(1, '#d3d2cb');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 512, 512);
+  const bgTex = new THREE.CanvasTexture(c);
+  bgTex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = bgTex;
+}
 
 const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
 camera.position.set(0, 0, 14);
@@ -175,8 +190,8 @@ function makeStudioEnv() {
     m.lookAt(...lookAt);
     env.add(m);
   };
-  // big soft white key above — the bright crystalline body
-  panel(0xffffff, 16, 14, 6, [0, 9, 2]);
+  // soft white key above — small so the faces stay clear, not milky
+  panel(0xffffff, 4, 5, 2.5, [0, 9, 2]);
   // narrow saturated strips → thin spectral BANDS on the curves, not broad washes
   panel(0xff3ae8, 11, 0.7, 13, [8, 2, 4]);    // magenta
   panel(0x2ee6ff, 10, 0.7, 13, [-8, -2, 4]);  // cyan
@@ -185,6 +200,13 @@ function makeStudioEnv() {
   panel(0x7a5cff, 6, 0.5, 13, [0, -8, -4]);   // violet rim
   // hot white strip for the sharp specular line
   panel(0xffffff, 26, 0.5, 12, [3, 6, 8]);
+  // black flags: dark liquid streaks at grazing angles are what make
+  // glass read as glass — an all-bright studio gives a milky ghost
+  panel(0x000000, 0, 8, 14, [9, 4, -2]);
+  panel(0x000000, 0, 7, 14, [-9, -4, -1]);
+  panel(0x000000, 0, 14, 5, [0, -6, 6]);
+  panel(0x000000, 0, 1.2, 12, [2, 8, 6]);   // thin dark line beside the hot strip
+  panel(0x000000, 0, 7, 2.5, [0, 3, 10]);   // camera-side flag → dark sweeps on front faces
   return env;
 }
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -279,7 +301,14 @@ function makeGelBox(w, h, d, seg = 72, p = 24) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) / (w / 2), y = pos.getY(i) / (h / 2), z = pos.getZ(i) / (d / 2);
     const r = (Math.abs(x) ** p + Math.abs(y) ** p + Math.abs(z) ** p) ** (1 / p);
-    pos.setXYZ(i, x / r * (w / 2), y / r * (h / 2), z / r * (d / 2));
+    let X = x / r * (w / 2), Y = y / r * (h / 2), Z = z / r * (d / 2);
+    // broad molten waves: low-frequency undulation makes refraction sweep in
+    // flowing light/dark bands instead of reading flat and predictable
+    const wave = 1
+      + 0.022 * Math.sin(X * 1.7 + Y * 2.9)
+      + 0.018 * Math.sin(Y * 2.3 + Z * 3.1 + 1.7)
+      + 0.015 * Math.sin(Z * 2.6 + X * 1.2 + 4.1);
+    pos.setXYZ(i, X * wave, Y * wave, Z * wave);
   }
   geo.computeVertexNormals();
   return geo;
@@ -289,21 +318,21 @@ function makeGelBox(w, h, d, seg = 72, p = 24) {
 const glassMat = new THREE.MeshPhysicalMaterial({
   transmission: 1,
   thickness: 2.4,
-  roughness: 0.09,          // slight blur melts the RGB samples into smooth spectra
+  roughness: 0.06,          // slight blur melts the RGB samples into smooth spectra
   ior: 1.52,
-  dispersion: 7,            // chromatic splitting — the redshift look
-  iridescence: 1,           // wide thickness range → multiple interference orders
-  iridescenceIOR: 1.42,     //   = thin banded rainbows instead of one broad wash
+  dispersion: 8,            // chromatic splitting — the redshift look
+  iridescence: 0.35,        // barely-there film: color should come from dispersion
+  iridescenceIOR: 1.42,     //   at the breaks, not paint the whole surface
   iridescenceThicknessRange: [100, 2400],
-  attenuationColor: new THREE.Color(0xf2f7ff), // cool crystalline body
-  attenuationDistance: 6,
+  attenuationColor: new THREE.Color(0xdde7ee), // cool body with slight absorption:
+  attenuationDistance: 3.5,                    // interior reads a touch darker than the bg
   normalMap: wobbleMap,     // a whisper of organic life; the real bending is the gel curvature
   normalScale: new THREE.Vector2(0.22, 0.22),
   clearcoat: 1,             // polished outer skin
   clearcoatRoughness: 0.03,
   metalness: 0,
-  envMapIntensity: 1,
-  specularIntensity: 1,
+  envMapIntensity: 0.35,
+  specularIntensity: 0.7,
 });
 const slab = new THREE.Mesh(makeGelBox(5.4, 1.9, 1.9), glassMat);
 slab.position.z = 2;
@@ -374,12 +403,12 @@ function animate() {
   glassMat.dispersion = 7 + hover * 4 + Math.sin(scrollT * Math.PI) * 3;
   glassMat.ior = 1.52 + hover * 0.28;
   glassMat.thickness = 2.4 + hover * 1.2;
-  glassMat.iridescence = 0.85 + hover * 0.15;
+  glassMat.iridescence = 0.35 + hover * 0.3;
   // the surface flows: slow drift at rest, liquid churn under the cursor
   const flow = 0.008 + hover * 0.03;
   wobbleMap.offset.x += flow * 0.016;
   wobbleMap.offset.y += flow * 0.011;
-  const ns = 0.22 + hover * 0.08 + Math.sin(scrollT * Math.PI) * 0.1;
+  const ns = 0.3 + hover * 0.1 + Math.sin(scrollT * Math.PI) * 0.1;
   glassMat.normalScale.set(ns, ns);
   // gel press: the slab swells slightly under the cursor, like Apple's touch response
   slab.scale.setScalar(baseScale * (1 + hover * 0.045));
