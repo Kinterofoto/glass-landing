@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ephemeral — dispersive glass</title>
+<style>
+  :root {
+    --bg: #e7e6e1;
+    --ink: #101010;
+    --mut: #b9b8b2;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    display: block;
+    touch-action: pan-y; /* keep page scroll on touch */
+  }
+  /* subtle film grain, matches the render's photographic feel */
+  .grain {
+    position: fixed; inset: -50%;
+    z-index: 3; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.035;
+    animation: grain 8s steps(10) infinite;
+  }
+  @keyframes grain {
+    0%,100% { transform: translate(0,0); }
+    20% { transform: translate(-2%,3%); }
+    40% { transform: translate(3%,-2%); }
+    60% { transform: translate(-3%,-3%); }
+    80% { transform: translate(2%,2%); }
+  }
+  .ui {
+    position: fixed; inset: 0;
+    z-index: 2; pointer-events: none;
+  }
+  header {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr auto;
+    gap: 2rem;
+    padding: 2.2rem 2.6rem;
+    align-items: start;
+    pointer-events: auto;
+  }
+  header h1, header h2 {
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    margin-bottom: 0.55rem;
+  }
+  header p {
+    font-size: 0.72rem;
+    line-height: 1.45;
+    color: var(--mut);
+    max-width: 24ch;
+  }
+  header .free { font-size: 0.8rem; font-weight: 600; justify-self: end; }
+  .plus { color: var(--mut); font-weight: 400; }
+  .hint {
+    position: absolute; bottom: 2rem; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.68rem; letter-spacing: 0.22em;
+    text-transform: uppercase; color: var(--mut);
+    animation: fade 2.4s ease infinite alternate;
+  }
+  @keyframes fade { from { opacity: 0.35; } to { opacity: 1; } }
+  /* scroll runway — the 3D scene reacts to progress through it */
+  .runway { height: 320vh; position: relative; z-index: 1; }
+  .panel {
+    position: sticky; top: 0; height: 100vh;
+    display: flex; align-items: flex-end;
+    padding: 0 2.6rem 3rem;
+    pointer-events: none;
+  }
+  .panel span {
+    font-size: 0.72rem; color: var(--mut); max-width: 30ch; line-height: 1.5;
+    opacity: 0; transition: opacity 0.6s ease;
+  }
+  .panel span.on { opacity: 1; }
+  footer {
+    position: relative; z-index: 1;
+    background: var(--bg);
+    display: flex; justify-content: space-between;
+    padding: 2.2rem 2.6rem 2.6rem;
+    font-size: 0.72rem; color: var(--mut);
+  }
+  @media (max-width: 720px) {
+    header { grid-template-columns: 1fr auto; }
+    header .col-b, header .col-c { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div class="grain"></div>
+
+<div class="ui">
+  <header>
+    <div class="col-a">
+      <h1>3D Shapes</h1>
+      <p>3D design isn’t about aesthetics — it’s about building visual logic. Every polygon, curve, and texture tells a story in space.</p>
+    </div>
+    <div class="col-b">
+      <h2>Unroot</h2>
+      <p>Texture work can elevate a basic model into something that feels real, tactile, and alive.</p>
+    </div>
+    <div class="col-c">
+      <h2>Cinema 4D <span class="plus">+</span> Redshift</h2>
+      <p>The future of design is dimensional. Flat is no longer enough — people want to step into your ideas.</p>
+    </div>
+    <div class="free">Free</div>
+  </header>
+  <div class="hint">scroll · touch the glass</div>
+</div>
+
+<div class="runway">
+  <div class="panel"><span id="caption">Light doesn’t pass through glass. It negotiates with it — bending, splitting, scattering into color.</span></div>
+</div>
+
+<footer>
+  <span>ephemeral © 2026</span>
+  <span>rendered live · WebGL</span>
+</footer>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const BG = 0xe7e6e1;
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+camera.position.set(0, 0, 14);
+
+// environment gives the glass its highlights and body
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// ---- the word, drawn into the scene so the cube truly refracts it ----
+function makeTextTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 4096; c.height = 1024;
+  const g = c.getContext('2d');
+  g.fillStyle = '#101010';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = 700;
+  do {
+    g.font = `500 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    size -= 10;
+  } while (g.measureText(text).width > c.width * 0.96);
+  g.fillText(text, c.width / 2, c.height / 2 + size * 0.04);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+const textTex = makeTextTexture('ephemeral');
+const textPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  // alphaTest (not transparent) keeps the plane in the opaque pass,
+  // which is what the transmission buffer samples — otherwise the glass goes milky
+  new THREE.MeshBasicMaterial({ map: textTex, alphaTest: 0.5 })
+);
+textPlane.position.z = 0;
+scene.add(textPlane);
+
+// ---- the dispersive glass slab ----
+const glassMat = new THREE.MeshPhysicalMaterial({
+  transmission: 1,
+  thickness: 1.9,
+  roughness: 0.03,
+  ior: 1.5,
+  dispersion: 9,            // chromatic splitting — the redshift look
+  iridescence: 0.45,        // oil-film rainbow on the surface
+  iridescenceIOR: 1.35,
+  iridescenceThicknessRange: [120, 620],
+  clearcoat: 0.5,
+  clearcoatRoughness: 0.05,
+  metalness: 0,
+  envMapIntensity: 0.5,
+  specularIntensity: 0.8,
+});
+const slab = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.9, 1.9), glassMat);
+slab.position.z = 2;
+const restRot = new THREE.Euler(0.42, -0.35, -0.34); // diagonal pose from the reference
+slab.rotation.copy(restRot);
+scene.add(slab);
+
+// soft directional light for the bright face
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(4, 6, 6);
+scene.add(key);
+
+// ---- sizing: text plane fills the viewport at z=0 ----
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const dist = camera.position.z - textPlane.position.z;
+  const visH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist;
+  const visW = visH * camera.aspect;
+  // word spans ~92% of viewport width, keep canvas aspect (4:1)
+  const pw = visW * 0.92;
+  textPlane.scale.set(pw, pw / 4, 1);
+  // scale the slab down on narrow screens
+  const s = Math.min(1, w / 1100);
+  slab.scale.setScalar(0.55 + 0.45 * s);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---- interaction: pointer tilts the slab, hover "liquifies" the glass ----
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2(10, 10);
+let targetTiltX = 0, targetTiltY = 0;
+let hover = 0, hoverTarget = 0;
+
+window.addEventListener('pointermove', (e) => {
+  const nx = (e.clientX / window.innerWidth) * 2 - 1;
+  const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+  pointer.set(nx, ny);
+  targetTiltY = nx * 0.28;
+  targetTiltX = -ny * 0.22;
+});
+window.addEventListener('pointerleave', () => { hoverTarget = 0; targetTiltX = 0; targetTiltY = 0; });
+
+// ---- scroll: slab rotates through the runway, dispersion swells mid-way ----
+let scrollT = 0;
+function readScroll() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  scrollT = max > 0 ? window.scrollY / max : 0;
+  document.getElementById('caption').classList.toggle('on', scrollT > 0.25);
+}
+window.addEventListener('scroll', readScroll, { passive: true });
+readScroll();
+
+const clock = new THREE.Clock();
+function animate() {
+  const t = clock.getElapsedTime();
+
+  // hover detection
+  raycaster.setFromCamera(pointer, camera);
+  hoverTarget = raycaster.intersectObject(slab).length ? 1 : 0;
+  hover += (hoverTarget - hover) * 0.06;
+
+  // liquid-glass response: refraction deepens and splits under the cursor
+  glassMat.dispersion = 9 + hover * 9 + Math.sin(scrollT * Math.PI) * 5;
+  glassMat.ior = 1.5 + hover * 0.3;
+  glassMat.thickness = 1.9 + hover * 1.1;
+  glassMat.iridescence = 0.45 + hover * 0.35;
+
+  // pose: rest + gentle float + pointer tilt + scroll revolution
+  const float = Math.sin(t * 0.7) * 0.03;
+  slab.rotation.x += ((restRot.x + targetTiltX + float + scrollT * 1.2) - slab.rotation.x) * 0.05;
+  slab.rotation.y += ((restRot.y + targetTiltY + scrollT * Math.PI * 1.6) - slab.rotation.y) * 0.05;
+  slab.rotation.z += ((restRot.z + Math.sin(t * 0.5) * 0.02) - slab.rotation.z) * 0.05;
+  slab.position.y = Math.sin(t * 0.9) * 0.07 - scrollT * 0.4;
+  slab.position.z = 2 + Math.sin(scrollT * Math.PI) * 1.1;
+
+  // slight camera drift for parallax
+  camera.position.x += (pointer.x === 10 ? 0 : pointer.x * 0.25 - camera.position.x) * 0.04;
+  camera.position.y += (pointer.y === 10 ? 0 : pointer.y * 0.15 - camera.position.y) * 0.04;
+  camera.lookAt(0, 0, 0);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
