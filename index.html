@@ -272,7 +272,7 @@ const wobbleMap = makeWobbleNormalMap();
 // a superellipsoid: faces stay near-flat in the center (content reads clean)
 // and curve smoothly toward the rim, so refraction and dispersion concentrate
 // at the edges exactly like Apple's SDF lens profile
-function makeGelBox(w, h, d, seg = 56, p = 8) {
+function makeGelBox(w, h, d, seg = 72, p = 24) {
   let geo = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
   geo = mergeVertices(geo); // weld duplicated edge vertices so normals are smooth
   const pos = geo.attributes.position;
